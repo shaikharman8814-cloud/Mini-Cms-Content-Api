@@ -7,3 +7,4 @@ staticfiles/
 .env
 .vercel
 .DS_Store
+.git-ssh/
