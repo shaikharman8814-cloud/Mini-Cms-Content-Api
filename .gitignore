@@ -8,3 +8,4 @@ staticfiles/
 .vercel
 .DS_Store
 .git-ssh/
+.vercel-token
