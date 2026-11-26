@@ -1,5 +1,7 @@
 # Mini CMS — Design a Content API (OJT project)
 
+**Live demo:** <https://mini-cms-content-api.vercel.app> · **API:** </api/pages/> · **Admin:** </admin/>
+
 A small, beginner-friendly content API built with **Python 3 + Django + SQLite**.
 It stores website pages ("About Us") that can have child pages ("Our Team",
 "Careers"), serves them as **JSON**, and lets you create, edit and delete them
