@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini CMS — API demo</title>
+  <style>
+    :root { --ink:#1f2933; --muted:#616e7c; --line:#dde3e8; --accent:#2563eb; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+           color:var(--ink); background:#f7f9fb; line-height:1.5; }
+    header { background:#fff; border-bottom:1px solid var(--line); padding:24px 20px; }
+    header h1 { margin:0 0 4px; font-size:1.4rem; }
+    header p { margin:0; color:var(--muted); font-size:.9rem; }
+    main { max-width:820px; margin:0 auto; padding:20px; }
+    form { background:#fff; border:1px solid var(--line); border-radius:10px;
+           padding:14px; display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+    label { display:flex; flex-direction:column; gap:4px; font-size:.8rem; color:var(--muted); }
+    input, select { font:inherit; padding:6px 8px; border:1px solid var(--line);
+                    border-radius:6px; background:#fff; }
+    input[type=text] { width:200px; }
+    button { font:inherit; padding:8px 16px; border:0; border-radius:6px;
+             background:var(--accent); color:#fff; cursor:pointer; }
+    button:hover { background:#1d4ed8; }
+    #meta { font-size:.8rem; color:var(--muted); margin:14px 0; word-break:break-all; }
+    #error { display:none; background:#fdecec; border:1px solid #f5b5b5;
+             color:#8a1c1c; padding:10px 12px; border-radius:8px; margin-bottom:14px;
+             font-size:.9rem; }
+    .page { background:#fff; border:1px solid var(--line); border-radius:10px;
+            padding:16px; margin-bottom:14px; }
+    .page h2 { margin:0 0 6px; font-size:1.05rem; }
+    .page p { margin:0 0 10px; color:var(--muted); font-size:.92rem; }
+    .page img { max-width:100%; border-radius:6px; margin-bottom:10px; }
+    .children { list-style:none; margin:0; padding:10px 0 0; border-top:1px dashed var(--line); }
+    .children li { font-size:.88rem; padding:3px 0; }
+    .children li::before { content:"↳ "; color:var(--muted); }
+    .empty { color:var(--muted); font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mini CMS — API demo</h1>
+    <p>This page calls <code>GET /api/pages/</code> with fetch() and draws the JSON.
+      Pages are edited in the <a href="/admin/">admin</a>.</p>
+    <p>See the raw data here: <a href="/api/pages/" target="_blank" rel="noopener"><code>/api/pages/</code></a></p>
+  </header>
+
+  <main>
+    <!-- novalidate: let the API validate and show its own clear error message,
+         instead of the browser silently blocking the submit. -->
+    <form id="controls" novalidate>
+      <label>Limit
+        <input id="limit" type="number" value="20">
+      </label>
+      <label>Ordering
+        <select id="ordering">
+          <option value="id">id</option>
+          <option value="-id">-id</option>
+          <option value="title">title</option>
+          <option value="-title">-title</option>
+          <option value="updated_at">updated_at</option>
+          <option value="-updated_at">-updated_at</option>
+        </select>
+      </label>
+      <label>Fields (comma separated)
+        <input id="fields" type="text" placeholder="id,title,body">
+      </label>
+      <label>Search (q)
+        <input id="q" type="text" placeholder="word in title or body">
+      </label>
+      <label>Offset
+        <input id="offset" type="number" value="0" min="0">
+      </label>
+      <label>Depth (0–3)
+        <input id="depth" type="number" value="0" min="0" max="3">
+      </label>
+      <button type="submit">Load pages</button>
+    </form>
+
+    <div id="meta"></div>
+    <div id="pager">
+      <button type="button" id="previous" hidden>← Previous page</button>
+      <button type="button" id="next" hidden>Next page →</button>
+    </div>
+    <div id="error"></div>
+    <div id="results"></div>
+  </main>
+
+  <script>
+    const form = document.getElementById("controls");
+    const results = document.getElementById("results");
+    const meta = document.getElementById("meta");
+    const errorBox = document.getElementById("error");
+    const prevButton = document.getElementById("previous");
+    const nextButton = document.getElementById("next");
+    let nextOffset = null;
+    let prevOffset = null;
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.style.display = "block";
+      results.innerHTML = "";
+    }
+
+    function renderPage(page) {
+      const article = document.createElement("article");
+      article.className = "page";
+
+      // ?fields= can leave out title/body/image_url, so every value is optional
+      // here. A fallback label keeps the card readable instead of empty.
+      const label = page.title || "Page #" + page.id + " (title not requested)";
+
+      const title = document.createElement("h2");
+      title.textContent = label;
+      article.appendChild(title);
+
+      if (page.image_url) {
+        const img = document.createElement("img");
+        img.src = page.image_url;
+        img.alt = label;
+        // External media can disappear; drop the tag instead of a broken icon.
+        img.addEventListener("error", () => img.remove());
+        article.appendChild(img);
+      }
+
+      if (page.body) {
+        const body = document.createElement("p");
+        body.textContent = page.body;
+        article.appendChild(body);
+      }
+
+      if (page.children && page.children.length) {
+        const list = document.createElement("ul");
+        list.className = "children";
+        page.children.forEach((child) => {
+          const item = document.createElement("li");
+          item.textContent = child.title + " (id " + child.id + ")";
+          list.appendChild(item);
+        });
+        article.appendChild(list);
+      }
+      return article;
+    }
+
+    async function loadPages() {
+      errorBox.style.display = "none";
+      const params = new URLSearchParams();
+      params.set("limit", document.getElementById("limit").value || "20");
+      params.set("ordering", document.getElementById("ordering").value);
+      const fields = document.getElementById("fields").value.trim();
+      if (fields) params.set("fields", fields);
+      const query = document.getElementById("q").value.trim();
+      if (query) params.set("q", query);
+      params.set("offset", document.getElementById("offset").value || "0");
+      const depth = document.getElementById("depth").value.trim();
+      if (depth && depth !== "0") params.set("depth", depth);
+
+      const url = "/api/pages/?" + params.toString();
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!response.ok) {
+          showError("HTTP " + response.status + " — " + data.error + ": " + data.detail);
+          meta.textContent = url;
+          return;
+        }
+
+        const missing = ["title", "body", "image_url"].filter(
+          (name) => data.fields && !data.fields.includes(name)
+        );
+        meta.textContent = url + " → " + data.count + " top-level page(s), showing " +
+          data.results.length + " from offset " + data.offset +
+          " · ETag " + (response.headers.get("ETag") || "n/a") +
+          (missing.length ? " · not requested: " + missing.join(", ") : "");
+
+        // The API tells us where the next/previous slice is; we just follow it.
+        nextOffset = data.next ? data.offset + data.limit : null;
+        prevOffset = data.previous ? Math.max(data.offset - data.limit, 0) : null;
+        nextButton.hidden = nextOffset === null;
+        prevButton.hidden = prevOffset === null;
+
+        results.innerHTML = "";
+        if (!data.results.length) {
+          results.innerHTML = '<p class="empty">No published pages yet. Run the loader command.</p>';
+          return;
+        }
+        data.results.forEach((page) => results.appendChild(renderPage(page)));
+      } catch (err) {
+        showError("Network error: " + err.message);
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      loadPages();
+    });
+
+    nextButton.addEventListener("click", () => {
+      if (nextOffset === null) return;
+      document.getElementById("offset").value = nextOffset;
+      loadPages();
+    });
+    prevButton.addEventListener("click", () => {
+      if (prevOffset === null) return;
+      document.getElementById("offset").value = prevOffset;
+      loadPages();
+    });
+
+    loadPages();
+  </script>
+</body>
+</html>
